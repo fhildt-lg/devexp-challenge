@@ -1,0 +1,33 @@
+/// Renders generated/service-config.json matching BroadcastService.Config.
+module broadcast.renderers.service_config
+
+import "../schema.pkl" as Schema
+
+local json = new JsonRenderer { indent = "  " }
+
+function render(cfg: Schema): String =
+  json.renderDocument(new Dynamic {
+    server {
+      host = cfg.service.bindHost
+      port = cfg.service.port
+    }
+    limits {
+      max_payload_bytes = cfg.limits.maxPayloadBytes
+    }
+    websocket {
+      idle_timeout_ms = cfg.durationToMs(cfg.websocket.idleTimeout)
+      ping_interval_ms = cfg.durationToMs(cfg.websocket.pingInterval)
+    }
+    backplane {
+      host = cfg.backplane.host
+      port = cfg.backplane.port
+      channel = cfg.backplane.channel
+      connect_timeout_ms = cfg.durationToMs(cfg.backplane.connectTimeout)
+      command_timeout_ms = cfg.durationToMs(cfg.backplane.commandTimeout)
+    }
+    presence {
+      key = cfg.presence.key
+      heartbeat_interval_ms = cfg.durationToMs(cfg.presence.heartbeatInterval)
+      ttl_ms = cfg.durationToMs(cfg.presence.ttl)
+    }
+  })

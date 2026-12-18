@@ -1,0 +1,55 @@
+/// Renders generated/caddy.json with automatic_https disabled, least_conn
+/// load balancing, active /healthz checks, and dynamic replica upstreams.
+module broadcast.renderers.caddy
+
+import "../schema.pkl" as Schema
+
+local json = new JsonRenderer { indent = "  " }
+
+function render(cfg: Schema): String =
+  json.renderDocument(new Dynamic {
+    admin {
+      disabled = true
+    }
+    apps {
+      http {
+        servers {
+          broadcast {
+            listen = new Listing { ":\(cfg.loadBalancer.containerPort)" }
+            automatic_https {
+              disable = true
+            }
+            routes = new Listing {
+              new Dynamic {
+                handle = new Listing {
+                  new Dynamic {
+                    handler = "reverse_proxy"
+                    upstreams = new Listing {
+                      for (replica in cfg.service.replicaNames) {
+                        new Dynamic {
+                          dial = "\(replica):\(cfg.service.port)"
+                        }
+                      }
+                    }
+                    load_balancing {
+                      selection_policy {
+                        policy = cfg.loadBalancer.lbPolicy
+                      }
+                    }
+                    health_checks {
+                      active {
+                        uri = cfg.endpoints.healthz
+                        interval = cfg.durationToShortString(cfg.loadBalancer.healthCheck.interval)
+                        timeout = cfg.durationToShortString(cfg.loadBalancer.healthCheck.timeout)
+                        expect_status = cfg.loadBalancer.healthCheck.expectStatus
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })

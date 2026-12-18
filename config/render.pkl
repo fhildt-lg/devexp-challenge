@@ -1,0 +1,28 @@
+/// Multi-file entrypoint invoked by `pkl eval -m generated config/render.pkl`.
+module broadcast.render
+
+import "schema.pkl" as Schema
+import "local.pkl" as localStack
+import "renderers/service_config.pkl" as serviceConfigRenderer
+import "renderers/caddy.pkl" as caddyRenderer
+import "renderers/docker_compose.pkl" as dockerComposeRenderer
+import "renderers/stack_env.pkl" as stackEnvRenderer
+
+hidden stack: Schema = localStack
+
+output {
+  files {
+    [stack.outputFiles.serviceConfig] {
+      text = serviceConfigRenderer.render(stack)
+    }
+    [stack.outputFiles.caddy] {
+      text = caddyRenderer.render(stack)
+    }
+    [stack.outputFiles.dockerCompose] {
+      text = dockerComposeRenderer.render(stack)
+    }
+    [stack.outputFiles.stackEnv] {
+      text = stackEnvRenderer.render(stack)
+    }
+  }
+}

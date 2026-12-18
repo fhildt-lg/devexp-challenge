@@ -1,0 +1,196 @@
+/// Typed configuration schema for the horizontal WebSocket broadcast stack.
+///
+/// Single source of truth for ports, hostnames, replica topology, backplane
+/// addresses, timeouts, limits, and container wiring.
+///
+/// Secrets (such as PUBLISH_TOKEN) must NEVER live in PKL files.
+module broadcast.schema
+
+typealias NonEmptyString = String(!isEmpty && trim() == this)
+typealias Port = Int(isBetween(1, 65535))
+typealias PosInt = Int(this > 0)
+typealias PosDuration = Duration(this > 0.ms)
+typealias NonNegDuration = Duration(this >= 0.ms)
+typealias UrlPath = String(startsWith("/") && length > 1 && !contains(" "))
+
+/// Valid bind host accepted by BroadcastService.Config.parse_ip/1:
+/// "localhost", IPv4 (e.g. "0.0.0.0", "127.0.0.1"), or IPv6 (e.g. "::", "::1").
+typealias BindHost = String(
+  this == "localhost" ||
+  matches(Regex(#"^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$"#)) ||
+  (matches(Regex(#"^[0-9a-fA-F:]+$"#)) && contains(":"))
+)
+
+/// Lowercase DNS/Compose service name.
+typealias ServiceName = String(matches(Regex(#"^[a-z][a-z0-9-]{0,61}[a-z0-9]$"#)))
+
+/// Uppercase POSIX environment variable name.
+typealias EnvVarName = String(matches(Regex(#"^[A-Z][A-Z0-9_]*$"#)))
+
+typealias LoadBalancerPolicy = "least_conn" | "round_robin" | "random"
+
+class OutputFilesConfig {
+  serviceConfig: NonEmptyString = "service-config.json"
+  caddy: NonEmptyString = "caddy.json"
+  dockerCompose: NonEmptyString = "docker-compose.yml"
+  stackEnv: NonEmptyString = "stack.env"
+}
+
+class EndpointsConfig {
+  ws: UrlPath = "/ws"
+  publish: UrlPath = "/publish"
+  healthz: UrlPath = "/healthz"
+}
+
+class AuthConfig {
+  /// Environment variable name used to pass the publish bearer token at runtime.
+  /// The token value itself is never stored in PKL.
+  publishTokenEnvVar: EnvVarName = "PUBLISH_TOKEN"
+}
+
+class ServiceConfig {
+  /// Prefix used to generate replica Compose service names and NODE_IDs (`<namePrefix>-1..N`).
+  namePrefix: ServiceName
+
+  /// Number of horizontal replicas (challenge hard constraint: >= 2).
+  replicas: Int(this >= 2)
+
+  /// Local image tag built and shared across all replica containers.
+  image: NonEmptyString
+
+  /// Build context path relative to generated/docker-compose.yml.
+  buildContext: NonEmptyString
+
+  /// Dockerfile path relative to buildContext.
+  dockerfile: NonEmptyString = "Dockerfile"
+
+  /// Bind host inside each container (validated against BroadcastService.Config).
+  bindHost: BindHost = "0.0.0.0"
+
+  /// Internal HTTP/WebSocket listening port for every replica.
+  port: Port
+
+  /// Container path where service-config.json is mounted (also exported as CONFIG_PATH).
+  configMountPath: UrlPath = "/etc/broadcast/config.json"
+
+  /// Derived replica names shared by Caddy upstreams and Docker Compose services/NODE_IDs.
+  hidden replicaNames: List<String> = IntSeq(1, replicas).toList().map((i) -> "\(namePrefix)-\(i)")
+}
+
+class LimitsConfig {
+  /// Max /publish payload and WebSocket frame size in bytes (contract limit: 64 KiB).
+  maxPayloadBytes: Int(isBetween(1, 65536))
+}
+
+class WebSocketConfig {
+  /// Connection idle timeout; must exceed pingInterval when pings are enabled.
+  idleTimeout: PosDuration
+
+  /// Periodic server ping interval (0.ms disables pings; otherwise < idleTimeout).
+  pingInterval: NonNegDuration(this == 0.ms || this < idleTimeout)
+}
+
+class ContainerHealthCheckConfig {
+  interval: PosDuration
+  timeout: PosDuration(this < interval)
+  retries: PosInt
+}
+
+class BackplaneConfig {
+  /// Compose service name and DNS host for the Valkey/Redis pub/sub backplane.
+  host: ServiceName
+
+  /// Valkey listening port.
+  port: Port
+
+  /// Container image for the backplane.
+  image: NonEmptyString
+
+  /// Pub/Sub channel carrying broadcast envelopes.
+  channel: NonEmptyString
+
+  /// TCP connect timeout to backplane.
+  connectTimeout: PosDuration
+
+  /// Command timeout for backplane publish/presence operations.
+  commandTimeout: PosDuration
+
+  /// Docker Compose readiness health check for the backplane container.
+  healthCheck: ContainerHealthCheckConfig
+}
+
+class PresenceConfig {
+  /// Redis hash/key tracking active replica connection counts.
+  key: NonEmptyString
+
+  /// Interval at which each replica refreshes its presence heartbeat.
+  heartbeatInterval: PosDuration
+
+  /// TTL for each replica presence entry; must be strictly greater than heartbeatInterval.
+  ttl: PosDuration(this > heartbeatInterval)
+}
+
+class ActiveHealthCheckConfig {
+  /// Polling interval for Caddy active health checks.
+  interval: PosDuration
+
+  /// Per-probe HTTP timeout; must be strictly less than interval.
+  timeout: PosDuration(this < interval)
+
+  /// Expected HTTP status code from GET /healthz.
+  expectStatus: Int(isBetween(100, 599)) = 200
+}
+
+class LoadBalancerConfig {
+  /// Compose service name for the load balancer.
+  serviceName: ServiceName = "caddy"
+
+  /// Container image for Caddy.
+  image: NonEmptyString
+
+  /// Host interface on which hostPort is published.
+  hostBind: BindHost = "127.0.0.1"
+
+  /// Hostname used by local clients and broadcast-check.mjs.
+  publicHost: NonEmptyString = "localhost"
+
+  /// Port published on the host (exported as LB_PORT in stack.env).
+  hostPort: Port
+
+  /// Port Caddy listens on inside its container.
+  containerPort: Port
+
+  /// Container path where caddy.json is mounted.
+  configMountPath: UrlPath = "/etc/caddy/caddy.json"
+
+  /// Reverse proxy load balancing policy.
+  lbPolicy: LoadBalancerPolicy = "least_conn"
+
+  /// Active HTTP health check settings targeting endpoints.healthz.
+  healthCheck: ActiveHealthCheckConfig
+}
+
+/// Docker bridge network name shared by all stack containers.
+networkName: ServiceName
+
+outputFiles: OutputFilesConfig = new {}
+endpoints: EndpointsConfig(Set(this.ws, this.publish, this.healthz).length == 3) = new {}
+auth: AuthConfig = new {}
+
+service: ServiceConfig
+limits: LimitsConfig
+websocket: WebSocketConfig
+backplane: BackplaneConfig(this.host != service.namePrefix)
+presence: PresenceConfig
+loadBalancer: LoadBalancerConfig(
+  this.serviceName != backplane.host &&
+  this.serviceName != service.namePrefix
+)
+
+/// Converts a PKL Duration to an integer number of milliseconds.
+function durationToMs(d: Duration): Int = d.toUnit("ms").value.toInt()
+
+/// Formats a PKL Duration as a compact Go/Docker duration string (e.g. "5s", "500ms").
+function durationToShortString(d: Duration): String =
+  let (ms = durationToMs(d))
+  if (ms > 0 && ms % 1000 == 0) "\(ms ~/ 1000)s" else "\(ms)ms"

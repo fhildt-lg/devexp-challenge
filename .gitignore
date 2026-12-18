@@ -1,4 +1,5 @@
 # Dependencies & generated artifacts
+generated/
 node_modules/
 service/_build/
 service/deps/

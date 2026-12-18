@@ -78,8 +78,19 @@ in
     "config:render" = {
       description = "Evaluate PKL modules and write generated config files";
       exec = ''
-        echo "TODO: config:render not implemented yet" >&2
-        exit 1
+        set -euo pipefail
+        repo_root="$(git rev-parse --show-toplevel)"
+        tmp_dir="$(mktemp -d)"
+        trap 'rm -rf "$tmp_dir"' EXIT
+
+        pkl eval -m "$tmp_dir" "$repo_root/config/render.pkl" >/dev/null
+
+        mkdir -p "$repo_root/generated"
+        find "$repo_root/generated" -mindepth 1 -delete
+        cp -R "$tmp_dir"/. "$repo_root/generated/"
+
+        echo "Rendered configuration into generated/:"
+        (cd "$repo_root" && find generated -maxdepth 2 -type f | sort | sed 's/^/  - /')
       '';
     };
 

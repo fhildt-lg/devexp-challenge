@@ -1,0 +1,65 @@
+/// Local development stack configuration.
+///
+/// Amends `schema.pkl` with concrete values for Docker Compose local runs.
+/// No secrets live here; PUBLISH_TOKEN is supplied via runtime environment.
+amends "schema.pkl"
+
+networkName = "broadcast-net"
+
+service {
+  namePrefix = "broadcast"
+  replicas = 2
+  image = "broadcast-service:local"
+  buildContext = "../service"
+  dockerfile = "Dockerfile"
+  bindHost = "0.0.0.0"
+  port = 8080
+  configMountPath = "/etc/broadcast/config.json"
+}
+
+limits {
+  maxPayloadBytes = 65536
+}
+
+websocket {
+  idleTimeout = 60.s
+  pingInterval = 25.s
+}
+
+backplane {
+  host = "valkey"
+  port = 6379
+  image = "valkey/valkey:8-alpine"
+  channel = "broadcast:messages"
+  connectTimeout = 5.s
+  commandTimeout = 2.s
+
+  healthCheck {
+    interval = 5.s
+    timeout = 2.s
+    retries = 10
+  }
+}
+
+presence {
+  key = "broadcast:presence"
+  heartbeatInterval = 5.s
+  ttl = 15.s
+}
+
+loadBalancer {
+  serviceName = "caddy"
+  image = "caddy:2.9-alpine"
+  hostBind = "127.0.0.1"
+  publicHost = "localhost"
+  hostPort = 8080
+  containerPort = 8080
+  configMountPath = "/etc/caddy/caddy.json"
+  lbPolicy = "least_conn"
+
+  healthCheck {
+    interval = 5.s
+    timeout = 2.s
+    expectStatus = 200
+  }
+}
