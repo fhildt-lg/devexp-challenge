@@ -97,24 +97,114 @@ in
     "stack:up" = {
       description = "Build container images and start the Docker Compose stack";
       exec = ''
-        echo "TODO: stack:up not implemented yet" >&2
-        exit 1
+        set -euo pipefail
+        repo_root="$(git rev-parse --show-toplevel)"
+
+        if [ ! -f "$repo_root/generated/docker-compose.yml" ] || \
+           [ ! -f "$repo_root/generated/caddy.json" ] || \
+           [ ! -f "$repo_root/generated/service-config.json" ] || \
+           [ ! -f "$repo_root/generated/stack.env" ]; then
+          config:render
+        fi
+
+        set -a
+        # shellcheck disable=SC1091
+        source "$repo_root/generated/stack.env"
+        set +a
+
+        export PUBLISH_TOKEN="''${PUBLISH_TOKEN:-dev-token}"
+
+        docker compose -f "$repo_root/generated/docker-compose.yml" up --build -d --remove-orphans
+
+        echo "Waiting for $REPLICAS healthy replica(s) behind $HEALTHZ_URL..."
+        node -e '
+          const url = process.env.HEALTHZ_URL;
+          const expected = Number.parseInt(process.env.REPLICAS, 10);
+          const timeoutMs = 60_000;
+          const deadline = Date.now() + timeoutMs;
+
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+          async function main() {
+            let lastSeen = [];
+            while (Date.now() < deadline) {
+              const seen = new Set();
+              const maxProbes = Math.max(expected * 8, 16);
+              for (let i = 0; i < maxProbes && seen.size < expected; i += 1) {
+                try {
+                  const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+                  if (res.ok) {
+                    const body = await res.json();
+                    if (body && body.status === "ok" && typeof body.node === "string") {
+                      seen.add(body.node);
+                    }
+                  }
+                } catch {
+                  // Stack or upstream still starting
+                }
+              }
+              lastSeen = [...seen].sort();
+              if (seen.size >= expected) {
+                console.log("Stack is ready. Healthy replicas seen: " + lastSeen.join(", "));
+                process.exit(0);
+              }
+              await sleep(500);
+            }
+            console.error(
+              "Timed out waiting for " + expected + " healthy replica(s) at " + url +
+              " (last seen: " + (lastSeen.join(", ") || "none") + ")"
+            );
+            process.exit(1);
+          }
+
+          main();
+        '
       '';
     };
 
     "stack:check" = {
       description = "Run tools/broadcast-check.mjs against the running stack";
       exec = ''
-        echo "TODO: stack:check not implemented yet" >&2
-        exit 1
+        set -euo pipefail
+        repo_root="$(git rev-parse --show-toplevel)"
+        env_file="$repo_root/generated/stack.env"
+
+        if [ ! -f "$env_file" ]; then
+          echo "Missing generated/stack.env. Run config:render and stack:up first." >&2
+          exit 1
+        fi
+
+        set -a
+        # shellcheck disable=SC1090
+        source "$env_file"
+        set +a
+
+        export PUBLISH_TOKEN="''${PUBLISH_TOKEN:-dev-token}"
+
+        exec node "$repo_root/tools/broadcast-check.mjs" \
+          --ws "$WS_URL" \
+          --publish "$PUBLISH_URL" \
+          --token "$PUBLISH_TOKEN" \
+          --min-nodes "$REPLICAS" \
+          "$@"
       '';
     };
 
     "stack:down" = {
       description = "Stop the Docker Compose stack";
       exec = ''
-        echo "TODO: stack:down not implemented yet" >&2
-        exit 1
+        set -euo pipefail
+        repo_root="$(git rev-parse --show-toplevel)"
+        compose_file="$repo_root/generated/docker-compose.yml"
+
+        if [ ! -f "$compose_file" ]; then
+          echo "generated/docker-compose.yml not found; nothing to stop."
+          exit 0
+        fi
+
+        export PUBLISH_TOKEN="''${PUBLISH_TOKEN:-dev-token}"
+
+        docker compose -f "$compose_file" down --remove-orphans
       '';
     };
   };

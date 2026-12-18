@@ -141,6 +141,14 @@ class ActiveHealthCheckConfig {
   expectStatus: Int(isBetween(100, 599)) = 200
 }
 
+class PassiveHealthCheckConfig {
+  /// Window during which upstream connection failures are counted.
+  failDuration: PosDuration
+
+  /// Failed requests required before marking an upstream unhealthy immediately.
+  maxFails: PosInt
+}
+
 class LoadBalancerConfig {
   /// Compose service name for the load balancer.
   serviceName: ServiceName = "caddy"
@@ -168,6 +176,9 @@ class LoadBalancerConfig {
 
   /// Active HTTP health check settings targeting endpoints.healthz.
   healthCheck: ActiveHealthCheckConfig
+
+  /// Passive health check settings for immediate failover when an upstream dies.
+  passiveHealthCheck: PassiveHealthCheckConfig
 }
 
 /// Docker bridge network name shared by all stack containers.

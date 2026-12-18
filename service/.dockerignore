@@ -1,0 +1,11 @@
+# Local build artifacts and dependencies
+_build/
+deps/
+erl_crash.dump
+
+# Tests, editor state, and docs
+test/
+.elixir_ls/
+.formatter.exs
+README.md
+.git/

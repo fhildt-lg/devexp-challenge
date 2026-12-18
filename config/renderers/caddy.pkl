@@ -43,6 +43,10 @@ function render(cfg: Schema): String =
                         timeout = cfg.durationToShortString(cfg.loadBalancer.healthCheck.timeout)
                         expect_status = cfg.loadBalancer.healthCheck.expectStatus
                       }
+                      passive {
+                        fail_duration = cfg.durationToShortString(cfg.loadBalancer.passiveHealthCheck.failDuration)
+                        max_fails = cfg.loadBalancer.passiveHealthCheck.maxFails
+                      }
                     }
                   }
                 }

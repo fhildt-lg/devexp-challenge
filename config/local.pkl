@@ -58,8 +58,13 @@ loadBalancer {
   lbPolicy = "least_conn"
 
   healthCheck {
-    interval = 5.s
-    timeout = 2.s
+    interval = 2.s
+    timeout = 1.s
     expectStatus = 200
+  }
+
+  passiveHealthCheck {
+    failDuration = 5.s
+    maxFails = 1
   }
 }

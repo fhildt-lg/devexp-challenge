@@ -72,10 +72,10 @@ defmodule BroadcastService.Backplane.Redis do
         {Redix, Keyword.put(common_redix_opts, :name, cmd_name)},
         id: {:redix_cmd, cmd_name}
       ),
-      Supervisor.child_spec(
-        {Redix.PubSub, Keyword.put(common_redix_opts, :name, pubsub_name)},
-        id: {:redix_pubsub, pubsub_name}
-      ),
+      %{
+        id: {:redix_pubsub, pubsub_name},
+        start: {Redix.PubSub, :start_link, [Keyword.put(common_redix_opts, :name, pubsub_name)]}
+      },
       {Subscriber,
        name: subscriber_name, pubsub: pubsub_name, channel: config.backplane.channel, hub: hub},
       {Presence,
