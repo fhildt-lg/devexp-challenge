@@ -30,4 +30,9 @@ function render(cfg: Schema): String =
       heartbeat_interval_ms = cfg.durationToMs(cfg.presence.heartbeatInterval)
       ttl_ms = cfg.durationToMs(cfg.presence.ttl)
     }
+    drain {
+      readiness_delay_ms = cfg.durationToMs(cfg.drain.readinessDelay)
+      window_ms = cfg.durationToMs(cfg.drain.window)
+      close_grace_ms = cfg.durationToMs(cfg.drain.closeGrace)
+    }
   })

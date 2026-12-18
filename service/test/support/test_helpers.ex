@@ -30,6 +30,11 @@ defmodule BroadcastService.TestHelpers do
         "key" => "broadcast:presence",
         "heartbeat_interval_ms" => 5_000,
         "ttl_ms" => 15_000
+      },
+      "drain" => %{
+        "readiness_delay_ms" => 5_000,
+        "window_ms" => 10_000,
+        "close_grace_ms" => 5_000
       }
     }
 

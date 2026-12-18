@@ -45,6 +45,8 @@ function render(cfg: Schema): String =
             ["NODE_ID"] = replica
             [tokenVar] = "${\(tokenVar):?\(tokenVar) must be set}"
           }
+          stop_signal = "SIGTERM"
+          stop_grace_period = cfg.durationToShortString(cfg.drain.stopGracePeriod)
           volumes = new Listing {
             "./\(cfg.outputFiles.serviceConfig):\(cfg.service.configMountPath):ro"
           }

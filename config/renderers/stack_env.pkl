@@ -11,4 +11,8 @@ function render(cfg: Schema): String = """
   WS_URL=ws://\(cfg.loadBalancer.publicHost):\(cfg.loadBalancer.hostPort)\(cfg.endpoints.ws)
   PUBLISH_URL=http://\(cfg.loadBalancer.publicHost):\(cfg.loadBalancer.hostPort)\(cfg.endpoints.publish)
   HEALTHZ_URL=http://\(cfg.loadBalancer.publicHost):\(cfg.loadBalancer.hostPort)\(cfg.endpoints.healthz)
+  DRAIN_READINESS_DELAY_MS=\(cfg.durationToMs(cfg.drain.readinessDelay))
+  DRAIN_WINDOW_MS=\(cfg.durationToMs(cfg.drain.window))
+  DRAIN_CLOSE_GRACE_MS=\(cfg.durationToMs(cfg.drain.closeGrace))
+  DRAIN_STOP_GRACE_PERIOD_MS=\(cfg.durationToMs(cfg.drain.stopGracePeriod))
   """ + "\n"

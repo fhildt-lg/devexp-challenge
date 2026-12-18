@@ -90,6 +90,23 @@ class WebSocketConfig {
   pingInterval: NonNegDuration(this == 0.ms || this < idleTimeout)
 }
 
+class DrainConfig {
+  /// Delay after SIGTERM during which /healthz returns 503 before closing sockets,
+  /// giving the load balancer time to remove this replica from rotation.
+  readinessDelay: PosDuration
+
+  /// Window over which existing WebSocket connections are gradually closed
+  /// to prevent a reconnect storm.
+  window: PosDuration
+
+  /// Extra margin after the drain window for close handshakes, HTTP server
+  /// shutdown, and presence cleanup before SIGKILL.
+  closeGrace: PosDuration
+
+  /// Derived total container stop grace period shared with Docker Compose.
+  hidden stopGracePeriod: Duration = readinessDelay + window + closeGrace
+}
+
 class ContainerHealthCheckConfig {
   interval: PosDuration
   timeout: PosDuration(this < interval)
@@ -197,6 +214,7 @@ loadBalancer: LoadBalancerConfig(
   this.serviceName != backplane.host &&
   this.serviceName != service.namePrefix
 )
+drain: DrainConfig(this.readinessDelay > loadBalancer.healthCheck.interval)
 
 /// Converts a PKL Duration to an integer number of milliseconds.
 function durationToMs(d: Duration): Int = d.toUnit("ms").value.toInt()

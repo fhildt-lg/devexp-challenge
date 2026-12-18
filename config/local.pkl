@@ -68,3 +68,9 @@ loadBalancer {
     maxFails = 1
   }
 }
+
+drain {
+  readinessDelay = 5.s
+  window = 10.s
+  closeGrace = 5.s
+}

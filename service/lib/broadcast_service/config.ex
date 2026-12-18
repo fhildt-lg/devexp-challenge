@@ -33,6 +33,12 @@ defmodule BroadcastService.Config do
           ttl_ms: pos_integer()
         }
 
+  @type drain_config :: %{
+          readiness_delay_ms: non_neg_integer(),
+          window_ms: pos_integer(),
+          close_grace_ms: pos_integer()
+        }
+
   @type t :: %__MODULE__{
           node_id: String.t(),
           publish_token: String.t(),
@@ -40,7 +46,8 @@ defmodule BroadcastService.Config do
           limits: limits_config(),
           websocket: websocket_config(),
           backplane: backplane_config(),
-          presence: presence_config()
+          presence: presence_config(),
+          drain: drain_config()
         }
 
   @enforce_keys [
@@ -50,7 +57,8 @@ defmodule BroadcastService.Config do
     :limits,
     :websocket,
     :backplane,
-    :presence
+    :presence,
+    :drain
   ]
   defstruct @enforce_keys
 
@@ -94,7 +102,8 @@ defmodule BroadcastService.Config do
          {:ok, limits} <- parse_limits(decoded["limits"]),
          {:ok, websocket} <- parse_websocket(decoded["websocket"]),
          {:ok, backplane} <- parse_backplane(decoded["backplane"]),
-         {:ok, presence} <- parse_presence(decoded["presence"]) do
+         {:ok, presence} <- parse_presence(decoded["presence"]),
+         {:ok, drain} <- parse_drain(decoded["drain"]) do
       {:ok,
        %__MODULE__{
          node_id: node_id,
@@ -103,7 +112,8 @@ defmodule BroadcastService.Config do
          limits: limits,
          websocket: websocket,
          backplane: backplane,
-         presence: presence
+         presence: presence,
+         drain: drain
        }}
     end
   end
@@ -217,6 +227,24 @@ defmodule BroadcastService.Config do
   end
 
   defp parse_presence(_), do: {:error, "presence must be a JSON object"}
+
+  defp parse_drain(map) when is_map(map) do
+    with {:ok, readiness_delay_ms} <-
+           validate_non_neg_int(map["readiness_delay_ms"], "drain.readiness_delay_ms"),
+         {:ok, window_ms} <-
+           validate_pos_int(map["window_ms"], "drain.window_ms"),
+         {:ok, close_grace_ms} <-
+           validate_pos_int(map["close_grace_ms"], "drain.close_grace_ms") do
+      {:ok,
+       %{
+         readiness_delay_ms: readiness_delay_ms,
+         window_ms: window_ms,
+         close_grace_ms: close_grace_ms
+       }}
+    end
+  end
+
+  defp parse_drain(_), do: {:error, "drain must be a JSON object"}
 
   defp parse_ip("localhost"), do: {:ok, {127, 0, 0, 1}}
 

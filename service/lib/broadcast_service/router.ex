@@ -13,6 +13,7 @@ defmodule BroadcastService.Router do
 
   alias BroadcastService.Backplane
   alias BroadcastService.Config
+  alias BroadcastService.Drain
   alias BroadcastService.Hub
   alias BroadcastService.Protocol
   alias BroadcastService.Socket
@@ -25,7 +26,8 @@ defmodule BroadcastService.Router do
     %{
       config: Keyword.fetch!(opts, :config),
       hub: Keyword.fetch!(opts, :hub),
-      backplane: Keyword.fetch!(opts, :backplane)
+      backplane: Keyword.fetch!(opts, :backplane),
+      drain_flag: Keyword.get(opts, :drain_flag)
     }
   end
 
@@ -39,28 +41,46 @@ defmodule BroadcastService.Router do
   end
 
   get "/healthz" do
-    %{config: %Config{node_id: node_id}, hub: hub} = ctx(conn)
+    %{config: %Config{node_id: node_id}, hub: hub, drain_flag: drain_flag} = ctx(conn)
+    connections = Hub.connection_count(hub)
 
-    send_json(conn, 200, %{
-      status: "ok",
-      node: node_id,
-      connections: Hub.connection_count(hub)
-    })
+    if Drain.draining?(drain_flag) do
+      conn
+      |> Plug.Conn.put_resp_header("connection", "close")
+      |> send_json(503, %{
+        status: "draining",
+        node: node_id,
+        connections: connections
+      })
+    else
+      send_json(conn, 200, %{
+        status: "ok",
+        node: node_id,
+        connections: connections
+      })
+    end
   end
 
   get "/ws" do
-    %{config: %Config{} = config, hub: hub} = ctx(conn)
+    %{config: %Config{} = config, hub: hub, drain_flag: drain_flag} = ctx(conn)
 
-    socket_state = %{
-      hub: hub,
-      node_id: config.node_id,
-      ping_interval_ms: config.websocket.ping_interval_ms
-    }
+    if Drain.draining?(drain_flag) do
+      conn
+      |> Plug.Conn.put_resp_header("connection", "close")
+      |> send_json(503, %{error: "draining"})
+    else
+      socket_state = %{
+        hub: hub,
+        node_id: config.node_id,
+        ping_interval_ms: config.websocket.ping_interval_ms,
+        drain_flag: drain_flag
+      }
 
-    WebSockAdapter.upgrade(conn, Socket, socket_state,
-      timeout: config.websocket.idle_timeout_ms,
-      max_frame_size: config.limits.max_payload_bytes
-    )
+      WebSockAdapter.upgrade(conn, Socket, socket_state,
+        timeout: config.websocket.idle_timeout_ms,
+        max_frame_size: config.limits.max_payload_bytes
+      )
+    end
   end
 
   post "/publish" do

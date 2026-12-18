@@ -38,6 +38,14 @@ defmodule BroadcastService.Hub do
   end
 
   @doc """
+  Returns a snapshot of all locally registered WebSocket process PIDs.
+  """
+  @spec list_pids(Registry.registry()) :: [pid()]
+  def list_pids(registry \\ __MODULE__) do
+    Registry.select(registry, [{{@topic, :"$1", :_}, [], [:"$1"]}])
+  end
+
+  @doc """
   Sends a pre-serialized JSON binary frame to every locally registered WebSocket process.
   """
   @spec fanout(Registry.registry(), binary()) :: :ok

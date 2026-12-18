@@ -34,6 +34,12 @@ defmodule BroadcastService.ConfigTest do
                heartbeat_interval_ms: 5_000,
                ttl_ms: 15_000
              }
+
+      assert config.drain == %{
+               readiness_delay_ms: 5_000,
+               window_ms: 10_000,
+               close_grace_ms: 5_000
+             }
     end
 
     test "falls back to system hostname when NODE_ID is missing or empty" do
@@ -122,7 +128,10 @@ defmodule BroadcastService.ConfigTest do
          "ping_interval_ms"},
         {%{"backplane" => %{"channel" => ""}}, "backplane.channel"},
         {%{"presence" => %{"heartbeat_interval_ms" => 5_000, "ttl_ms" => 5_000}},
-         "presence.ttl_ms"}
+         "presence.ttl_ms"},
+        {%{"drain" => %{"readiness_delay_ms" => -1}}, "drain.readiness_delay_ms"},
+        {%{"drain" => %{"window_ms" => 0}}, "drain.window_ms"},
+        {%{"drain" => %{"close_grace_ms" => 0}}, "drain.close_grace_ms"}
       ]
 
       for {patch, expected_substr} <- cases do
